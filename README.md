@@ -1,25 +1,29 @@
-# Hirely — Find work that works for you
+# Hirely — Indian job marketplace demo
 
-An Indian job marketplace demo built with Next.js, React, TypeScript, and Tailwind CSS.
+> **The app is not the GitHub repository page.** Open the live Hirely website here:
+>
+> ### [Open Hirely — Find work that works for you](https://texhhub000.github.io/web/)
 
-## Run locally
+An animated, responsive job marketplace concept for job seekers, employers, and admins across India.
+
+## Run the app locally
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). No third-party keys are needed for the demo.
+Then open [http://localhost:3000](http://localhost:3000). No third-party keys are needed.
 
-## Try the demo
+## What's in the demo
 
 - Browse and filter sample jobs by role, skill, company, city, job type, category, and salary.
 - Open job details, save jobs, and apply.
 - Switch to the employer view to add job listings and update application statuses.
 - Switch to the admin view to explore sample marketplace analytics and moderation controls.
-- Your saved jobs, applications, profile name, and listings are stored in your browser on this device.
+- Saved jobs, applications, profile name, and listings persist in your browser on this device.
 
-The three portals are interactive demos, not authenticated production accounts. Sample dashboard metrics and moderation examples are illustrative.
+These are interactive demos, not authenticated production accounts. Sample dashboard metrics are illustrative.
 
 ## Production integrations still required
 
