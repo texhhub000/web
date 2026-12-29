@@ -19,8 +19,9 @@ Then open [http://localhost:3000](http://localhost:3000). No third-party keys ar
 
 - Browse and filter sample jobs by role, skill, company, city, job type, category, and salary.
 - Open job details, save jobs, and apply.
-- Switch to the employer view to add job listings and update application statuses.
-- Switch to the admin view to explore sample marketplace analytics and moderation controls.
+- Switch to the employer view to publish listings, review applicants, and schedule interviews.
+- Switch to the admin view to approve reviews and download a CSV report.
+- Read the interactive career guides and customize a demo candidate profile.
 - Saved jobs, applications, profile name, and listings persist in your browser on this device.
 
 These are interactive demos, not authenticated production accounts. Sample dashboard metrics are illustrative.

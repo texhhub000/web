@@ -12,6 +12,15 @@ type Application = {
   company: string;
   status: string;
   createdAt: string;
+  email?: string;
+  interviewAt?: string;
+};
+type ReviewItem = {
+  id: string;
+  name: string;
+  task: string;
+  time: string;
+  status: "Pending" | "Approved" | "Changes requested";
 };
 
 const categories = [
@@ -23,6 +32,17 @@ const categories = [
   { icon: "＋", name: "View all categories", count: "50+ categories", color: "butter" },
 ];
 const popularLocations = ["Mumbai", "Bengaluru", "Delhi NCR", "Pune", "Hyderabad"];
+const initialReviews: ReviewItem[] = [
+  { id: "review-aster", name: "Aster Labs", task: "Company verification", time: "2 hours ago", status: "Pending" },
+  { id: "review-bright", name: "Bright Path Retail", task: "Company verification", time: "5 hours ago", status: "Pending" },
+  { id: "review-marketing", name: "Marketing Associate", task: "Job listing review", time: "Yesterday", status: "Pending" },
+  { id: "review-data", name: "Remote Data Entry", task: "Job listing review", time: "Yesterday", status: "Pending" },
+];
+const careerGuides = [
+  { category: "RESUME", title: "Make your resume work harder", read: "5 min read", body: "Lead with the experience most relevant to the role. Keep your summary specific, use clear action words, and quantify your impact wherever you can. A clean one-page resume is often easier for busy recruiters to scan." },
+  { category: "INTERVIEWS", title: "Walk into your next interview with confidence", read: "7 min read", body: "Read about the company, prepare a few thoughtful questions, and practise concise examples of your work. For experience questions, explain the situation, your action, and the result. Remember: an interview is a conversation, not an exam." },
+  { category: "JOB SEARCH", title: "A smarter, calmer job search", read: "4 min read", body: "Set a realistic weekly routine, save roles that genuinely fit, and tailor your application to the job description. Track where you applied and follow up politely. Small, consistent steps beat sending the same application everywhere." },
+];
 
 function readStored<T>(key: string, fallback: T): T {
   try {
@@ -79,17 +99,25 @@ export default function Home() {
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [showPostForm, setShowPostForm] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+  const [showGuides, setShowGuides] = useState(false);
+  const [selectedGuide, setSelectedGuide] = useState<(typeof careerGuides)[number] | null>(null);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [candidateName, setCandidateName] = useState("Aarav Sharma");
+  const [candidateEmail, setCandidateEmail] = useState("");
   const [notice, setNotice] = useState("");
   const [storageReady, setStorageReady] = useState(false);
+  const [reviewItems, setReviewItems] = useState<ReviewItem[]>(initialReviews);
+  const [selectedReviewId, setSelectedReviewId] = useState<string | null>(null);
+  const [selectedApplicationId, setSelectedApplicationId] = useState<string | null>(null);
 
   useEffect(() => {
     queueMicrotask(() => {
       setSaved(readStored("hirely-saved", []));
       setApplications(readStored("hirely-applications", []));
       setCandidateName(readStored("hirely-name", "Aarav Sharma"));
+      setCandidateEmail(readStored("hirely-email", ""));
       setJobs(readStored("hirely-jobs", seedJobs));
+      setReviewItems(readStored("hirely-reviews", initialReviews));
       setStorageReady(true);
     });
   }, []);
@@ -99,10 +127,27 @@ export default function Home() {
     window.localStorage.setItem("hirely-saved", JSON.stringify(saved));
     window.localStorage.setItem("hirely-applications", JSON.stringify(applications));
     window.localStorage.setItem("hirely-jobs", JSON.stringify(jobs));
-  }, [saved, applications, jobs, storageReady]);
+    window.localStorage.setItem("hirely-reviews", JSON.stringify(reviewItems));
+  }, [saved, applications, jobs, reviewItems, storageReady]);
   useEffect(() => {
-    if (storageReady) window.localStorage.setItem("hirely-name", JSON.stringify(candidateName));
-  }, [candidateName, storageReady]);
+    if (!storageReady) return;
+    window.localStorage.setItem("hirely-name", JSON.stringify(candidateName));
+    window.localStorage.setItem("hirely-email", JSON.stringify(candidateEmail));
+  }, [candidateName, candidateEmail, storageReady]);
+  useEffect(() => {
+    function closeDialogs(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setShowPostForm(false);
+      setShowProfile(false);
+      setShowGuides(false);
+      setSelectedGuide(null);
+      setSelectedApplicationId(null);
+      setSelectedReviewId(null);
+      setSelectedJob(null);
+    }
+    window.addEventListener("keydown", closeDialogs);
+    return () => window.removeEventListener("keydown", closeDialogs);
+  }, []);
 
   const filteredJobs = useMemo(() => {
     let result = jobs;
@@ -132,6 +177,7 @@ export default function Home() {
       id: `application-${Date.now()}`,
       jobId: job.id,
       candidate: candidateName,
+      email: candidateEmail,
       jobTitle: job.title,
       company: job.company,
       status: "Applied",
@@ -149,6 +195,77 @@ export default function Home() {
       ),
     );
     setNotice("Application status updated on this device.");
+  }
+
+  function scheduleInterview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const interviewAt = String(form.get("interviewAt") || "");
+    if (!selectedApplicationId || !interviewAt) return;
+    setApplications((current) =>
+      current.map((application) =>
+        application.id === selectedApplicationId
+          ? { ...application, status: "Interview", interviewAt }
+          : application,
+      ),
+    );
+    setSelectedApplicationId(null);
+    setNotice("Interview time saved on this device.");
+  }
+
+  function reviewDecision(id: string, status: ReviewItem["status"]) {
+    setReviewItems((current) =>
+      current.map((item) => item.id === id ? { ...item, status } : item),
+    );
+    setSelectedReviewId(null);
+    setNotice(status === "Approved" ? "Review approved." : "Changes requested.");
+  }
+
+  function exportReport() {
+    const rows = [
+      ["Report", "Hirely marketplace demo"],
+      ["Generated", new Date().toLocaleString()],
+      [],
+      ["Jobs"],
+      ["Title", "Company", "Location", "Type", "Salary", "Applicants"],
+      ...jobs.map((job) => [job.title, job.company, job.location, job.type, job.salary, job.applicants]),
+      [],
+      ["Applications"],
+      ["Candidate", "Email", "Job", "Company", "Status", "Interview"],
+      ...applications.map((application) => [
+        application.candidate,
+        application.email || "",
+        application.jobTitle,
+        application.company,
+        application.status,
+        application.interviewAt || "",
+      ]),
+      [],
+      ["Moderation reviews"],
+      ["Name", "Review type", "Status"],
+      ...reviewItems.map((item) => [item.name, item.task, item.status]),
+    ];
+    const csv = rows
+      .map((row) => row.map((value) => `"${String(value ?? "").replaceAll('"', '""')}"`).join(","))
+      .join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `hirely-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.hidden = true;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setNotice("Your marketplace report has been downloaded.");
+  }
+
+  function visitCareerTips() {
+    setPortal("jobs");
+    setMobileMenu(false);
+    window.setTimeout(() => {
+      document.getElementById("career-tips")?.scrollIntoView({ behavior: "smooth" });
+    }, 0);
   }
 
   function createJob(event: FormEvent<HTMLFormElement>) {
@@ -187,6 +304,9 @@ export default function Home() {
 
   const activeJobCount = jobs.length;
   const applicantCount = applications.length + 1284;
+  const pendingReviews = reviewItems.filter((item) => item.status === "Pending").length;
+  const selectedApplication = applications.find((item) => item.id === selectedApplicationId);
+  const selectedReview = reviewItems.find((item) => item.id === selectedReviewId);
 
   return (
     <main>
@@ -195,11 +315,11 @@ export default function Home() {
           <button className="brand" onClick={() => choosePortal("jobs")} aria-label="Hirely home">
             <span className="brand-mark">h<span>.</span></span><span className="brand-name">hirely</span>
           </button>
-          <button className="mobile-menu" onClick={() => setMobileMenu(!mobileMenu)} aria-label="Toggle navigation"><Icon name="menu" /></button>
+          <button className="mobile-menu" onClick={() => setMobileMenu(!mobileMenu)} aria-label="Toggle navigation" aria-expanded={mobileMenu}><Icon name="menu" /></button>
           <nav className={`main-nav ${mobileMenu ? "nav-open" : ""}`}>
             <button className={portal === "jobs" ? "nav-link nav-active" : "nav-link"} onClick={() => choosePortal("jobs")}>Find jobs</button>
             <button className={portal === "employer" ? "nav-link nav-active" : "nav-link"} onClick={() => choosePortal("employer")}>For employers</button>
-            <a className="nav-link" href="#career-tips" onClick={() => setMobileMenu(false)}>Career tips</a>
+            <button className="nav-link" onClick={visitCareerTips}>Career tips</button>
           </nav>
           <div className="nav-actions">
             <button className="signin-button" onClick={() => setShowProfile(true)}>Sign in</button>
@@ -287,7 +407,7 @@ export default function Home() {
             </div>
           </section>
 
-          <section className="career-section" id="career-tips"><div className="content-width career-inner"><div className="career-icon"><Icon name="spark" size={25} /></div><div><div className="eyebrow">A LITTLE HELP GOES A LONG WAY</div><h2>Your career, with a side of good advice.</h2><p>Practical tips for your resume, interviews, and everything in between.</p></div><button className="secondary-button" onClick={() => setNotice("Career guides are coming soon. Stay tuned!")}>Explore career guides <Icon name="arrow" size={15} /></button></div></section>
+          <section className="career-section" id="career-tips"><div className="content-width career-inner"><div className="career-icon"><Icon name="spark" size={25} /></div><div><div className="eyebrow">A LITTLE HELP GOES A LONG WAY</div><h2>Your career, with a side of good advice.</h2><p>Practical tips for your resume, interviews, and everything in between.</p></div><button className="secondary-button" onClick={() => setShowGuides(true)}>Explore career guides <Icon name="arrow" size={15} /></button></div></section>
           <footer className="footer"><div className="content-width footer-inner"><span className="footer-brand">hirely<span>.</span></span><span>Made for every kind of career in India.</span><span>© 2026 Hirely · Demo marketplace</span></div></footer>
         </>
       )}
@@ -295,14 +415,14 @@ export default function Home() {
       {portal === "employer" && <section className="dashboard-page"><div className="content-width">
         <div className="dashboard-welcome"><div><div className="eyebrow"><span className="eyebrow-dot" /> EMPLOYER WORKSPACE</div><h1>Good morning, <span>team.</span></h1><p>Your hiring journey, all in one place. Here&apos;s how things are looking.</p></div><button className="primary-button" onClick={() => setShowPostForm(true)}><Icon name="plus" size={17} /> Create a job</button></div>
         <div className="metric-grid"><div className="metric-card"><span className="metric-icon blue"><Icon name="briefcase" /></span><span className="metric-label">Active job posts</span><strong>{activeJobCount}</strong><small><b>+2</b> this month</small></div><div className="metric-card"><span className="metric-icon purple"><Icon name="users" /></span><span className="metric-label">Total applicants</span><strong>{applicantCount.toLocaleString("en-IN")}</strong><small><b>+18%</b> from last month</small></div><div className="metric-card"><span className="metric-icon green"><Icon name="chart" /></span><span className="metric-label">Profile views</span><strong>3,842</strong><small><b>+12%</b> from last month</small></div><div className="metric-card"><span className="metric-icon peach"><Icon name="clock" /></span><span className="metric-label">Shortlisted</span><strong>{applications.filter((application) => application.status === "Shortlisted").length + 24}</strong><small>Ready for next steps</small></div></div>
-        <div className="dashboard-columns"><div className="dashboard-panel applicants-panel"><div className="panel-heading"><div><h2>Recent applicants</h2><p>Keep the conversation moving.</p></div><span className="panel-count">{applications.length} new</span></div>{applications.length ? <div className="applicant-list">{applications.map((application) => <div className="applicant-row" key={application.id}><div className="avatar">{application.candidate.slice(0, 1)}</div><div className="applicant-info"><strong>{application.candidate}</strong><span>{application.jobTitle} · {application.company}</span></div><select className="application-status-select" aria-label={`Update ${application.candidate}'s application status`} value={application.status} onChange={(event) => changeApplicationStatus(application.id, event.target.value)}><option>Applied</option><option>Shortlisted</option><option>Interview</option><option>Rejected</option></select><button className="icon-button" aria-label="View applicant" onClick={() => setNotice(`Viewing ${application.candidate}'s application.`)}><Icon name="arrow" size={16} /></button></div>)}</div> : <div className="panel-empty"><span className="empty-icon"><Icon name="users" /></span><strong>Your next great hire starts here.</strong><p>Publish a role to meet qualified candidates.</p><button className="text-link" onClick={() => setShowPostForm(true)}>Post your first job <Icon name="arrow" size={14} /></button></div>}</div><div className="dashboard-panel quick-panel"><div className="panel-heading"><div><h2>Hiring snapshot</h2><p>A quick look at your workspace.</p></div><span className="snapshot-mark">✦</span></div><div className="snapshot-row"><span>Jobs accepting applications</span><b>{activeJobCount}</b></div><div className="snapshot-row"><span>Applications to review</span><b>{applications.length || 12}</b></div><div className="snapshot-row"><span>Interviews this week</span><b>4</b></div><div className="snapshot-tip"><span>✦</span><p><strong>A small tip</strong> Jobs with salary details get 2× more relevant applicants.</p></div></div></div>
+        <div className="dashboard-columns"><div className="dashboard-panel applicants-panel"><div className="panel-heading"><div><h2>Recent applicants</h2><p>Keep the conversation moving.</p></div><span className="panel-count">{applications.length} new</span></div>{applications.length ? <div className="applicant-list">{applications.map((application) => <div className="applicant-row" key={application.id}><div className="avatar">{application.candidate.slice(0, 1)}</div><div className="applicant-info"><strong>{application.candidate}</strong><span>{application.jobTitle} · {application.company}</span></div><select className="application-status-select" aria-label={`Update ${application.candidate}'s application status`} value={application.status} onChange={(event) => changeApplicationStatus(application.id, event.target.value)}><option>Applied</option><option>Shortlisted</option><option>Interview</option><option>Rejected</option></select><button className="icon-button" aria-label="View applicant" onClick={() => setSelectedApplicationId(application.id)}><Icon name="arrow" size={16} /></button></div>)}</div> : <div className="panel-empty"><span className="empty-icon"><Icon name="users" /></span><strong>Your next great hire starts here.</strong><p>Publish a role to meet qualified candidates.</p><button className="text-link" onClick={() => setShowPostForm(true)}>Post your first job <Icon name="arrow" size={14} /></button></div>}</div><div className="dashboard-panel quick-panel"><div className="panel-heading"><div><h2>Hiring snapshot</h2><p>A quick look at your workspace.</p></div><span className="snapshot-mark">✦</span></div><div className="snapshot-row"><span>Jobs accepting applications</span><b>{activeJobCount}</b></div><div className="snapshot-row"><span>Applications to review</span><b>{applications.filter((application) => application.status === "Applied").length}</b></div><div className="snapshot-row"><span>Interviews scheduled</span><b>{applications.filter((application) => application.status === "Interview").length}</b></div><div className="snapshot-tip"><span>✦</span><p><strong>A small tip</strong> Jobs with salary details get 2× more relevant applicants.</p></div></div></div>
         <div className="dashboard-panel manage-panel"><div className="panel-heading"><div><h2>Your job posts</h2><p>Manage your open roles and the people applying.</p></div><button className="secondary-button" onClick={() => setShowPostForm(true)}><Icon name="plus" size={15} /> New listing</button></div><div className="table-wrap"><table className="jobs-table"><thead><tr><th>JOB TITLE</th><th>LOCATION</th><th>APPLICANTS</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>{jobs.slice(0, 7).map((job) => <tr key={job.id}><td><strong>{job.title}</strong><span>{job.company} · {job.type}</span></td><td>{job.location}</td><td>{job.applicants}</td><td><span className="status-pill status-live">● Live</span></td><td><button className="table-action" onClick={() => setSelectedJob(job)}>Manage <Icon name="arrow" size={14} /></button></td></tr>)}</tbody></table></div></div>
       </div></section>}
 
       {portal === "admin" && <section className="dashboard-page admin-page"><div className="content-width">
-        <div className="dashboard-welcome"><div><div className="eyebrow"><span className="eyebrow-dot" /> PLATFORM ADMINISTRATION</div><h1>Good morning, <span>admin.</span></h1><p>Your marketplace at a glance. Keep the community safe and growing.</p></div><button className="secondary-button" onClick={() => setNotice("Your analytics report is ready to export.")}>Export report <Icon name="external" size={15} /></button></div>
-        <div className="metric-grid"><div className="metric-card"><span className="metric-icon blue"><Icon name="users" /></span><span className="metric-label">Registered job seekers</span><strong>24,680</strong><small><b>+8.4%</b> this month</small></div><div className="metric-card"><span className="metric-icon purple"><Icon name="briefcase" /></span><span className="metric-label">Employer accounts</span><strong>3,240</strong><small><b>+5.2%</b> this month</small></div><div className="metric-card"><span className="metric-icon green"><Icon name="chart" /></span><span className="metric-label">Live job listings</span><strong>{activeJobCount}</strong><small><b>+12.1%</b> this month</small></div><div className="metric-card"><span className="metric-icon peach"><Icon name="clock" /></span><span className="metric-label">Need your attention</span><strong>7</strong><small>4 companies · 3 job posts</small></div></div>
-        <div className="dashboard-columns"><div className="dashboard-panel applicants-panel"><div className="panel-heading"><div><h2>Review queue</h2><p>Items waiting for a quick check.</p></div><span className="panel-count">7 pending</span></div>{[["Aster Labs", "Company verification", "2 hours ago"], ["Bright Path Retail", "Company verification", "5 hours ago"], ["Marketing Associate", "Job listing review", "Yesterday"], ["Remote Data Entry", "Job listing review", "Yesterday"]].map(([name, task, time], index) => <div className="review-row" key={name}><span className={`review-icon ${index < 2 ? "review-company" : "review-job"}`}>{index < 2 ? "C" : "J"}</span><span className="review-info"><strong>{name}</strong><small>{task} · {time}</small></span><button className="review-approve" onClick={(event) => { event.currentTarget.textContent = "Approved"; event.currentTarget.classList.add("approved"); }}>Approve</button><button className="review-details" onClick={() => setNotice(`Reviewing ${name}.`)}>Review <Icon name="arrow" size={14} /></button></div>)}</div><div className="dashboard-panel quick-panel"><div className="panel-heading"><div><h2>Marketplace health</h2><p>Community and platform signals.</p></div><span className="snapshot-mark">✦</span></div><div className="health-score"><strong>98.6<span>%</span></strong><span>Trust & safety score</span><div className="health-bar"><i /></div></div><div className="snapshot-row"><span>Successful applications</span><b>6,842</b></div><div className="snapshot-row"><span>Candidate satisfaction</span><b>4.8 / 5</b></div><div className="snapshot-row"><span>Reports to resolve</span><b>3</b></div></div></div>
+        <div className="dashboard-welcome"><div><div className="eyebrow"><span className="eyebrow-dot" /> PLATFORM ADMINISTRATION</div><h1>Good morning, <span>admin.</span></h1><p>Your marketplace at a glance. Keep the community safe and growing.</p></div><button className="secondary-button" onClick={exportReport}>Export report <Icon name="external" size={15} /></button></div>
+        <div className="metric-grid"><div className="metric-card"><span className="metric-icon blue"><Icon name="users" /></span><span className="metric-label">Registered job seekers</span><strong>24,680</strong><small><b>+8.4%</b> this month</small></div><div className="metric-card"><span className="metric-icon purple"><Icon name="briefcase" /></span><span className="metric-label">Employer accounts</span><strong>3,240</strong><small><b>+5.2%</b> this month</small></div><div className="metric-card"><span className="metric-icon green"><Icon name="chart" /></span><span className="metric-label">Live job listings</span><strong>{activeJobCount}</strong><small><b>+12.1%</b> this month</small></div><div className="metric-card"><span className="metric-icon peach"><Icon name="clock" /></span><span className="metric-label">Need your attention</span><strong>{pendingReviews}</strong><small>Companies & job posts</small></div></div>
+        <div className="dashboard-columns"><div className="dashboard-panel applicants-panel"><div className="panel-heading"><div><h2>Review queue</h2><p>Items waiting for a quick check.</p></div><span className="panel-count">{pendingReviews} pending</span></div>{reviewItems.length ? reviewItems.map((item) => <div className="review-row" key={item.id}><span className={`review-icon ${item.task.includes("Company") ? "review-company" : "review-job"}`}>{item.task.includes("Company") ? "C" : "J"}</span><span className="review-info"><strong>{item.name}</strong><small>{item.task} · {item.time}</small></span>{item.status === "Pending" ? <><button className="review-approve" onClick={() => reviewDecision(item.id, "Approved")}>Approve</button><button className="review-details" onClick={() => setSelectedReviewId(item.id)}>Review <Icon name="arrow" size={14} /></button></> : <span className={`status-pill ${item.status === "Approved" ? "status-live" : "status-rejected"}`}>{item.status}</span>}</div>) : <div className="panel-empty"><span className="empty-icon"><Icon name="check" /></span><strong>All caught up.</strong><p>There are no pending reviews right now.</p></div>}</div><div className="dashboard-panel quick-panel"><div className="panel-heading"><div><h2>Marketplace health</h2><p>Community and platform signals.</p></div><span className="snapshot-mark">✦</span></div><div className="health-score"><strong>98.6<span>%</span></strong><span>Trust & safety score</span><div className="health-bar"><i /></div></div><div className="snapshot-row"><span>Successful applications</span><b>6,842</b></div><div className="snapshot-row"><span>Candidate satisfaction</span><b>4.8 / 5</b></div><div className="snapshot-row"><span>Reports to resolve</span><b>3</b></div></div></div>
         <div className="dashboard-panel manage-panel"><div className="panel-heading"><div><h2>Latest job listings</h2><p>Monitor published roles across the marketplace.</p></div><button className="secondary-button" onClick={() => choosePortal("jobs")}>View job board <Icon name="arrow" size={15} /></button></div><div className="table-wrap"><table className="jobs-table"><thead><tr><th>JOB TITLE</th><th>COMPANY</th><th>LOCATION</th><th>APPLICANTS</th><th>STATUS</th></tr></thead><tbody>{jobs.slice(0, 6).map((job) => <tr key={job.id}><td><strong>{job.title}</strong><span>{job.type} · {job.posted}</span></td><td>{job.company}</td><td>{job.location}</td><td>{job.applicants}</td><td><span className="status-pill status-live">● Approved</span></td></tr>)}</tbody></table></div></div>
       </div></section>}
 
@@ -310,7 +430,12 @@ export default function Home() {
 
       {selectedJob && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedJob(null); }}><section className="modal detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-title"><button className="modal-close" onClick={() => setSelectedJob(null)} aria-label="Close"><Icon name="close" /></button><div className="detail-company-row"><div className="company-logo large-logo" style={{ backgroundColor: selectedJob.color }}>{selectedJob.initials}</div><div><span className="detail-company-name">{selectedJob.company}<span className="verified-mark">✓</span></span><span className="detail-posted">Posted {selectedJob.posted}</span></div><button className={`save-button detail-save ${saved.includes(selectedJob.id) ? "is-saved" : ""}`} onClick={() => toggleSaved(selectedJob.id)} aria-label="Save job"><Icon name="bookmark" /></button></div><h2 id="detail-title">{selectedJob.title}</h2><div className="detail-meta"><span><Icon name="pin" size={16} />{selectedJob.location}</span><span><Icon name="briefcase" size={16} />{selectedJob.experience}</span><span><Icon name="clock" size={16} />{selectedJob.type}</span></div><div className="detail-salary">{selectedJob.salary}<small>Salary</small></div><div className="detail-divider" /><h3>About the role</h3><p className="detail-description">{selectedJob.description}</p><h3>What you’ll bring</h3><div className="detail-tags">{selectedJob.tags.map((tag) => <span key={tag}>{tag}</span>)}</div><div className="detail-bottom"><span><Icon name="users" size={15} /> {selectedJob.applicants} people applied</span><button className="primary-button" onClick={() => applyToJob(selectedJob)}>{applications.some((application) => application.jobId === selectedJob.id) ? "Already applied" : "Apply now"} <Icon name="arrow" size={16} /></button></div><p className="demo-disclaimer">Your demo application is saved to this browser.</p></section></div>}
 
-      {showProfile && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowProfile(false); }}><section className="modal profile-modal" role="dialog" aria-modal="true" aria-labelledby="profile-title"><button className="modal-close" onClick={() => setShowProfile(false)} aria-label="Close"><Icon name="close" /></button><div className="profile-art"><span>h.</span></div><div className="modal-eyebrow">WELCOME TO HIRELY</div><h2 id="profile-title">Make yourself at home.</h2><p className="modal-intro">This preview works without an account. Set a name to personalize your demo applications.</p><form onSubmit={(event) => { event.preventDefault(); const data = new FormData(event.currentTarget); const name = String(data.get("name") || "Aarav Sharma").trim(); setCandidateName(name); window.localStorage.setItem("hirely-name", JSON.stringify(name)); setShowProfile(false); setNotice(`Welcome, ${name}! Your profile is ready.`); }} className="post-form"><label>Your name<input name="name" defaultValue={candidateName} required /></label><label>Email address<input name="email" type="email" placeholder="you@example.com" /></label><button className="primary-button form-submit" type="submit">Continue <Icon name="arrow" size={16} /></button><p className="demo-disclaimer">Demo sign-in only · OTP, Google login, and account security need provider setup.</p></form></section></div>}
+      {showGuides && !selectedGuide && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowGuides(false); }}><section className="modal guides-modal" role="dialog" aria-modal="true" aria-labelledby="guides-title"><button className="modal-close" onClick={() => setShowGuides(false)} aria-label="Close"><Icon name="close" /></button><div className="modal-eyebrow">SMALL STEPS, BIG CAREER ENERGY</div><h2 id="guides-title">A little help for your next step.</h2><p className="modal-intro">Quick, practical reads to make the job search feel more manageable.</p><div className="guide-list">{careerGuides.map((guide) => <button className="guide-card" key={guide.title} onClick={() => setSelectedGuide(guide)}><span className="guide-category">{guide.category}</span><strong>{guide.title}</strong><span className="guide-read">{guide.read} <Icon name="arrow" size={14} /></span></button>)}</div></section></div>}
+      {selectedGuide && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedGuide(null); }}><article className="modal guide-article" role="dialog" aria-modal="true" aria-labelledby="guide-title"><button className="modal-close" onClick={() => setSelectedGuide(null)} aria-label="Close"><Icon name="close" /></button><button className="text-link guide-back" onClick={() => setSelectedGuide(null)}>← All career guides</button><div className="modal-eyebrow">{selectedGuide.category} · {selectedGuide.read}</div><h2 id="guide-title">{selectedGuide.title}</h2><p className="guide-body">{selectedGuide.body}</p><button className="primary-button" onClick={() => { setSelectedGuide(null); setShowGuides(false); setNotice("Thanks for reading. Good luck with your next step!"); }}>Got it <Icon name="check" size={16} /></button></article></div>}
+      {selectedApplication && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedApplicationId(null); }}><section className="modal applicant-modal" role="dialog" aria-modal="true" aria-labelledby="applicant-title"><button className="modal-close" onClick={() => setSelectedApplicationId(null)} aria-label="Close"><Icon name="close" /></button><div className="modal-eyebrow">CANDIDATE APPLICATION</div><h2 id="applicant-title">{selectedApplication.candidate}</h2><p className="modal-intro">Applied for {selectedApplication.jobTitle} at {selectedApplication.company}.</p><div className="candidate-summary"><span>Current status</span><strong className={`status-pill status-${selectedApplication.status.toLowerCase()}`}>{selectedApplication.status}</strong><span>Email</span>{selectedApplication.email ? <a href={`mailto:${selectedApplication.email}`}>{selectedApplication.email}</a> : <strong>No contact email added</strong>}</div><form className="post-form schedule-form" onSubmit={scheduleInterview}><label>Schedule an interview<input name="interviewAt" type="datetime-local" required /></label><button className="primary-button form-submit" type="submit"><Icon name="clock" size={16} /> Save interview time</button></form>{selectedApplication.interviewAt && <p className="interview-saved">Interview scheduled for {new Date(selectedApplication.interviewAt).toLocaleString()}.</p>}<p className="demo-disclaimer">This demo stores candidate details in this browser only.</p></section></div>}
+      {selectedReview && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedReviewId(null); }}><section className="modal review-modal" role="dialog" aria-modal="true" aria-labelledby="review-title"><button className="modal-close" onClick={() => setSelectedReviewId(null)} aria-label="Close"><Icon name="close" /></button><div className="modal-eyebrow">PLATFORM REVIEW</div><h2 id="review-title">{selectedReview.name}</h2><p className="modal-intro">{selectedReview.task} · Submitted {selectedReview.time.toLowerCase()}. Review this demo submission and choose an outcome.</p><div className="review-checklist"><span><Icon name="check" size={15} /> Business details provided</span><span><Icon name="check" size={15} /> Listing follows community guidelines</span><span><Icon name="check" size={15} /> No suspicious links detected</span></div><div className="review-actions"><button className="secondary-button" onClick={() => reviewDecision(selectedReview.id, "Changes requested")}>Request changes</button><button className="primary-button" onClick={() => reviewDecision(selectedReview.id, "Approved")}>Approve review <Icon name="check" size={15} /></button></div><p className="demo-disclaimer">Sample moderation item for preview only.</p></section></div>}
+
+      {showProfile && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowProfile(false); }}><section className="modal profile-modal" role="dialog" aria-modal="true" aria-labelledby="profile-title"><button className="modal-close" onClick={() => setShowProfile(false)} aria-label="Close"><Icon name="close" /></button><div className="profile-art"><span>h.</span></div><div className="modal-eyebrow">WELCOME TO HIRELY</div><h2 id="profile-title">Make yourself at home.</h2><p className="modal-intro">This preview works without an account. Set a name to personalize your demo applications.</p><form onSubmit={(event) => { event.preventDefault(); const data = new FormData(event.currentTarget); const name = String(data.get("name") || "Aarav Sharma").trim(); const email = String(data.get("email") || "").trim(); setCandidateName(name); setCandidateEmail(email); setShowProfile(false); setNotice(`Welcome, ${name}! Your profile is ready.`); }} className="post-form"><label>Your name<input name="name" defaultValue={candidateName} required /></label><label>Email address<input name="email" type="email" defaultValue={candidateEmail} placeholder="you@example.com" /></label><button className="primary-button form-submit" type="submit">Continue <Icon name="arrow" size={16} /></button><p className="demo-disclaimer">Demo sign-in only · OTP, Google login, and account security need provider setup.</p></form></section></div>}
 
       {notice && <div className="toast" role="status"><span className="toast-check"><Icon name="check" size={16} /></span>{notice}<button onClick={() => setNotice("")} aria-label="Dismiss notification"><Icon name="close" size={15} /></button></div>}
     </main>
