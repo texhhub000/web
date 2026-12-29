@@ -85,6 +85,133 @@ function Icon({
   );
 }
 
+type ChartRange = "7D" | "30D" | "90D";
+
+const chartRanges: Record<ChartRange, {
+  labels: string[];
+  current: number[];
+  previous: number[];
+  total: string;
+  growth: string;
+}> = {
+  "7D": {
+    labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    current: [26, 42, 34, 57, 48, 73, 89],
+    previous: [17, 29, 25, 38, 42, 48, 58],
+    total: "438",
+    growth: "+24.8%",
+  },
+  "30D": {
+    labels: ["1", "4", "7", "10", "13", "16", "19", "22", "25", "28", "31"],
+    current: [22, 30, 25, 43, 38, 51, 47, 65, 58, 76, 88],
+    previous: [15, 23, 20, 32, 30, 42, 39, 48, 52, 60, 67],
+    total: "1,842",
+    growth: "+18.2%",
+  },
+  "90D": {
+    labels: ["Oct", "Oct", "Nov", "Nov", "Nov", "Dec", "Dec", "Dec", "Dec", "Jan", "Jan", "Jan"],
+    current: [18, 24, 22, 34, 31, 44, 41, 58, 54, 72, 67, 91],
+    previous: [12, 19, 17, 25, 29, 35, 33, 42, 46, 53, 56, 64],
+    total: "4,926",
+    growth: "+31.6%",
+  },
+};
+
+function ActivityChart({ portal }: { portal: "employer" | "admin" }) {
+  const [range, setRange] = useState<ChartRange>("7D");
+  const data = chartRanges[range];
+  const left = 48;
+  const right = 714;
+  const top = 14;
+  const bottom = 148;
+  const pointsFor = (values: number[]) =>
+    values.map((value, index) => ({
+      x: left + (index * (right - left)) / (values.length - 1),
+      y: bottom - (value / 100) * (bottom - top),
+      value,
+      label: data.labels[index],
+    }));
+  const currentPoints = pointsFor(data.current);
+  const previousPoints = pointsFor(data.previous);
+  const lineFor = (points: { x: number; y: number }[]) =>
+    points.map((point, index) => `${index === 0 ? "M" : "L"}${point.x},${point.y}`).join(" ");
+  const currentLine = lineFor(currentPoints);
+  const previousLine = lineFor(previousPoints);
+  const areaPath = `${currentLine} L${right},${bottom} L${left},${bottom} Z`;
+  const labelIndexes = new Set([0, Math.round((data.labels.length - 1) / 2), data.labels.length - 1]);
+  const metric = portal === "employer" ? "applications" : "new members";
+
+  return (
+    <section className="activity-chart dashboard-panel" aria-labelledby="activity-chart-title">
+      <div className="chart-header">
+        <div>
+          <div className="eyebrow"><span className="eyebrow-dot" /> PLATFORM PULSE</div>
+          <h2 id="activity-chart-title">{portal === "employer" ? "Applications over time" : "Marketplace growth"}</h2>
+          <p>{portal === "employer" ? "See when candidates are finding your roles." : "A snapshot of activity across the community."}</p>
+        </div>
+        <div className="chart-periods" role="group" aria-label="Select chart period">
+          {(["7D", "30D", "90D"] as const).map((period) => (
+            <button
+              aria-pressed={range === period}
+              className={range === period ? "chart-period active" : "chart-period"}
+              key={period}
+              onClick={() => setRange(period)}
+            >
+              {period}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="chart-summary">
+        <strong>{data.total}</strong>
+        <span>{metric} in the last {range === "7D" ? "7 days" : range === "30D" ? "30 days" : "90 days"}</span>
+        <b><Icon name="arrow" size={13} /> {data.growth}</b>
+      </div>
+      <div className="chart-plot">
+        <svg
+          aria-label={`${data.total} ${metric}, ${data.growth} compared with the previous period`}
+          className="activity-svg"
+          preserveAspectRatio="none"
+          role="img"
+          viewBox="0 0 740 190"
+        >
+          <defs>
+            <linearGradient id={`chart-line-${portal}`} x1="0" x2="1" y1="0" y2="0">
+              <stop offset="0%" stopColor="#8076f3" />
+              <stop offset="100%" stopColor="#38a8ae" />
+            </linearGradient>
+            <linearGradient id={`chart-fill-${portal}`} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor="#7268ed" stopOpacity=".2" />
+              <stop offset="100%" stopColor="#7268ed" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {[0, 25, 50, 75, 100].map((tick) => {
+            const y = bottom - (tick / 100) * (bottom - top);
+            return <g key={tick}><line className="chart-gridline" x1={left} x2={right} y1={y} y2={y} /><text className="chart-axis-label" textAnchor="end" x={left - 10} y={y + 3}>{tick}</text></g>;
+          })}
+          <path className="chart-area" d={areaPath} fill={`url(#chart-fill-${portal})`} />
+          <path className="chart-previous-line" d={previousLine} />
+          <path className="chart-current-line" d={currentLine} stroke={`url(#chart-line-${portal})`} />
+          {currentPoints.map((point, index) => (
+            <g key={`${point.label}-${index}`}>
+              <circle className="chart-point-halo" cx={point.x} cy={point.y} r="7" />
+              <circle className="chart-point" cx={point.x} cy={point.y} r="3.5">
+                <title>{point.label}: {point.value} {metric}</title>
+              </circle>
+              {labelIndexes.has(index) && <text className="chart-axis-label chart-x-label" textAnchor={index === 0 ? "start" : index === data.labels.length - 1 ? "end" : "middle"} x={point.x} y="177">{point.label}</text>}
+            </g>
+          ))}
+        </svg>
+      </div>
+      <div className="chart-legend">
+        <span><i className="legend-current" /> This period</span>
+        <span><i className="legend-previous" /> Previous period</span>
+        <small>Demo analytics</small>
+      </div>
+    </section>
+  );
+}
+
 export default function Home() {
   const [portal, setPortal] = useState<Portal>("jobs");
   const [jobs, setJobs] = useState<Job[]>(seedJobs);
@@ -415,6 +542,7 @@ export default function Home() {
       {portal === "employer" && <section className="dashboard-page"><div className="content-width">
         <div className="dashboard-welcome"><div><div className="eyebrow"><span className="eyebrow-dot" /> EMPLOYER WORKSPACE</div><h1>Good morning, <span>team.</span></h1><p>Your hiring journey, all in one place. Here&apos;s how things are looking.</p></div><button className="primary-button" onClick={() => setShowPostForm(true)}><Icon name="plus" size={17} /> Create a job</button></div>
         <div className="metric-grid"><div className="metric-card"><span className="metric-icon blue"><Icon name="briefcase" /></span><span className="metric-label">Active job posts</span><strong>{activeJobCount}</strong><small><b>+2</b> this month</small></div><div className="metric-card"><span className="metric-icon purple"><Icon name="users" /></span><span className="metric-label">Total applicants</span><strong>{applicantCount.toLocaleString("en-IN")}</strong><small><b>+18%</b> from last month</small></div><div className="metric-card"><span className="metric-icon green"><Icon name="chart" /></span><span className="metric-label">Profile views</span><strong>3,842</strong><small><b>+12%</b> from last month</small></div><div className="metric-card"><span className="metric-icon peach"><Icon name="clock" /></span><span className="metric-label">Shortlisted</span><strong>{applications.filter((application) => application.status === "Shortlisted").length + 24}</strong><small>Ready for next steps</small></div></div>
+        <ActivityChart portal="employer" />
         <div className="dashboard-columns"><div className="dashboard-panel applicants-panel"><div className="panel-heading"><div><h2>Recent applicants</h2><p>Keep the conversation moving.</p></div><span className="panel-count">{applications.length} new</span></div>{applications.length ? <div className="applicant-list">{applications.map((application) => <div className="applicant-row" key={application.id}><div className="avatar">{application.candidate.slice(0, 1)}</div><div className="applicant-info"><strong>{application.candidate}</strong><span>{application.jobTitle} · {application.company}</span></div><select className="application-status-select" aria-label={`Update ${application.candidate}'s application status`} value={application.status} onChange={(event) => changeApplicationStatus(application.id, event.target.value)}><option>Applied</option><option>Shortlisted</option><option>Interview</option><option>Rejected</option></select><button className="icon-button" aria-label="View applicant" onClick={() => setSelectedApplicationId(application.id)}><Icon name="arrow" size={16} /></button></div>)}</div> : <div className="panel-empty"><span className="empty-icon"><Icon name="users" /></span><strong>Your next great hire starts here.</strong><p>Publish a role to meet qualified candidates.</p><button className="text-link" onClick={() => setShowPostForm(true)}>Post your first job <Icon name="arrow" size={14} /></button></div>}</div><div className="dashboard-panel quick-panel"><div className="panel-heading"><div><h2>Hiring snapshot</h2><p>A quick look at your workspace.</p></div><span className="snapshot-mark">✦</span></div><div className="snapshot-row"><span>Jobs accepting applications</span><b>{activeJobCount}</b></div><div className="snapshot-row"><span>Applications to review</span><b>{applications.filter((application) => application.status === "Applied").length}</b></div><div className="snapshot-row"><span>Interviews scheduled</span><b>{applications.filter((application) => application.status === "Interview").length}</b></div><div className="snapshot-tip"><span>✦</span><p><strong>A small tip</strong> Jobs with salary details get 2× more relevant applicants.</p></div></div></div>
         <div className="dashboard-panel manage-panel"><div className="panel-heading"><div><h2>Your job posts</h2><p>Manage your open roles and the people applying.</p></div><button className="secondary-button" onClick={() => setShowPostForm(true)}><Icon name="plus" size={15} /> New listing</button></div><div className="table-wrap"><table className="jobs-table"><thead><tr><th>JOB TITLE</th><th>LOCATION</th><th>APPLICANTS</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>{jobs.slice(0, 7).map((job) => <tr key={job.id}><td><strong>{job.title}</strong><span>{job.company} · {job.type}</span></td><td>{job.location}</td><td>{job.applicants}</td><td><span className="status-pill status-live">● Live</span></td><td><button className="table-action" onClick={() => setSelectedJob(job)}>Manage <Icon name="arrow" size={14} /></button></td></tr>)}</tbody></table></div></div>
       </div></section>}
@@ -422,6 +550,7 @@ export default function Home() {
       {portal === "admin" && <section className="dashboard-page admin-page"><div className="content-width">
         <div className="dashboard-welcome"><div><div className="eyebrow"><span className="eyebrow-dot" /> PLATFORM ADMINISTRATION</div><h1>Good morning, <span>admin.</span></h1><p>Your marketplace at a glance. Keep the community safe and growing.</p></div><button className="secondary-button" onClick={exportReport}>Export report <Icon name="external" size={15} /></button></div>
         <div className="metric-grid"><div className="metric-card"><span className="metric-icon blue"><Icon name="users" /></span><span className="metric-label">Registered job seekers</span><strong>24,680</strong><small><b>+8.4%</b> this month</small></div><div className="metric-card"><span className="metric-icon purple"><Icon name="briefcase" /></span><span className="metric-label">Employer accounts</span><strong>3,240</strong><small><b>+5.2%</b> this month</small></div><div className="metric-card"><span className="metric-icon green"><Icon name="chart" /></span><span className="metric-label">Live job listings</span><strong>{activeJobCount}</strong><small><b>+12.1%</b> this month</small></div><div className="metric-card"><span className="metric-icon peach"><Icon name="clock" /></span><span className="metric-label">Need your attention</span><strong>{pendingReviews}</strong><small>Companies & job posts</small></div></div>
+        <ActivityChart portal="admin" />
         <div className="dashboard-columns"><div className="dashboard-panel applicants-panel"><div className="panel-heading"><div><h2>Review queue</h2><p>Items waiting for a quick check.</p></div><span className="panel-count">{pendingReviews} pending</span></div>{reviewItems.length ? reviewItems.map((item) => <div className="review-row" key={item.id}><span className={`review-icon ${item.task.includes("Company") ? "review-company" : "review-job"}`}>{item.task.includes("Company") ? "C" : "J"}</span><span className="review-info"><strong>{item.name}</strong><small>{item.task} · {item.time}</small></span>{item.status === "Pending" ? <><button className="review-approve" onClick={() => reviewDecision(item.id, "Approved")}>Approve</button><button className="review-details" onClick={() => setSelectedReviewId(item.id)}>Review <Icon name="arrow" size={14} /></button></> : <span className={`status-pill ${item.status === "Approved" ? "status-live" : "status-rejected"}`}>{item.status}</span>}</div>) : <div className="panel-empty"><span className="empty-icon"><Icon name="check" /></span><strong>All caught up.</strong><p>There are no pending reviews right now.</p></div>}</div><div className="dashboard-panel quick-panel"><div className="panel-heading"><div><h2>Marketplace health</h2><p>Community and platform signals.</p></div><span className="snapshot-mark">✦</span></div><div className="health-score"><strong>98.6<span>%</span></strong><span>Trust & safety score</span><div className="health-bar"><i /></div></div><div className="snapshot-row"><span>Successful applications</span><b>6,842</b></div><div className="snapshot-row"><span>Candidate satisfaction</span><b>4.8 / 5</b></div><div className="snapshot-row"><span>Reports to resolve</span><b>3</b></div></div></div>
         <div className="dashboard-panel manage-panel"><div className="panel-heading"><div><h2>Latest job listings</h2><p>Monitor published roles across the marketplace.</p></div><button className="secondary-button" onClick={() => choosePortal("jobs")}>View job board <Icon name="arrow" size={15} /></button></div><div className="table-wrap"><table className="jobs-table"><thead><tr><th>JOB TITLE</th><th>COMPANY</th><th>LOCATION</th><th>APPLICANTS</th><th>STATUS</th></tr></thead><tbody>{jobs.slice(0, 6).map((job) => <tr key={job.id}><td><strong>{job.title}</strong><span>{job.type} · {job.posted}</span></td><td>{job.company}</td><td>{job.location}</td><td>{job.applicants}</td><td><span className="status-pill status-live">● Approved</span></td></tr>)}</tbody></table></div></div>
       </div></section>}
