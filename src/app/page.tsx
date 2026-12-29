@@ -82,34 +82,27 @@ export default function Home() {
   const [mobileMenu, setMobileMenu] = useState(false);
   const [candidateName, setCandidateName] = useState("Aarav Sharma");
   const [notice, setNotice] = useState("");
+  const [storageReady, setStorageReady] = useState(false);
 
   useEffect(() => {
     queueMicrotask(() => {
       setSaved(readStored("hirely-saved", []));
       setApplications(readStored("hirely-applications", []));
       setCandidateName(readStored("hirely-name", "Aarav Sharma"));
+      setJobs(readStored("hirely-jobs", seedJobs));
+      setStorageReady(true);
     });
-    Promise.all([fetch("/api/jobs"), fetch("/api/applications")])
-      .then(async ([jobsResponse, applicationsResponse]) => {
-        if (!jobsResponse.ok || !applicationsResponse.ok) {
-          throw new Error("The demo API returned an unsuccessful response.");
-        }
-        const [jobsData, applicationsData] = await Promise.all([
-          jobsResponse.json() as Promise<{ jobs?: Job[] }>,
-          applicationsResponse.json() as Promise<{ applications?: Application[] }>,
-        ]);
-        if (jobsData.jobs?.length) setJobs(jobsData.jobs);
-        if (applicationsData.applications) setApplications(applicationsData.applications);
-      })
-      .catch(() => setNotice("Showing browser-saved applications and sample jobs because the demo API is unavailable."));
   }, []);
 
   useEffect(() => {
+    if (!storageReady) return;
     window.localStorage.setItem("hirely-saved", JSON.stringify(saved));
-  }, [saved]);
-  useEffect(() => {
     window.localStorage.setItem("hirely-applications", JSON.stringify(applications));
-  }, [applications]);
+    window.localStorage.setItem("hirely-jobs", JSON.stringify(jobs));
+  }, [saved, applications, jobs, storageReady]);
+  useEffect(() => {
+    if (storageReady) window.localStorage.setItem("hirely-name", JSON.stringify(candidateName));
+  }, [candidateName, storageReady]);
 
   const filteredJobs = useMemo(() => {
     let result = jobs;
@@ -130,12 +123,12 @@ export default function Home() {
     setSaved((current) => current.includes(id) ? current.filter((savedId) => savedId !== id) : [id, ...current]);
   }
 
-  async function applyToJob(job: Job) {
+  function applyToJob(job: Job) {
     if (applications.some((application) => application.jobId === job.id)) {
       setNotice("You’ve already applied to this role.");
       return;
     }
-    const localApplication: Application = {
+    const application: Application = {
       id: `application-${Date.now()}`,
       jobId: job.id,
       candidate: candidateName,
@@ -144,56 +137,21 @@ export default function Home() {
       status: "Applied",
       createdAt: new Date().toISOString(),
     };
-    let apiError = false;
-    let savedApplication = localApplication;
-    try {
-      const response = await fetch("/api/applications", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(localApplication),
-      });
-      if (!response.ok) {
-        const data = await response.json() as { error?: string };
-        if (response.status === 409) {
-          setNotice(data.error || "You have already applied to this job.");
-          return;
-        }
-        throw new Error(data.error || "The application service is unavailable.");
-      }
-      const data = await response.json() as { application: Application };
-      savedApplication = data.application;
-    } catch {
-      apiError = true;
-    }
-    setApplications((current) => [savedApplication, ...current]);
-    setNotice(apiError ? "Demo application saved in this browser; the API could not record it." : `Application sent to ${job.company}. Good luck!`);
+    setApplications((current) => [application, ...current]);
+    setNotice(`Application saved on this device for ${job.company}. Good luck!`);
     setSelectedJob(null);
   }
 
-  async function changeApplicationStatus(applicationId: string, status: string) {
-    const previous = applications;
+  function changeApplicationStatus(applicationId: string, status: string) {
     setApplications((current) =>
       current.map((application) =>
         application.id === applicationId ? { ...application, status } : application,
       ),
     );
-    try {
-      const response = await fetch("/api/applications", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: applicationId, status }),
-      });
-      if (!response.ok) {
-        const data = await response.json() as { error?: string };
-        throw new Error(data.error || "The application could not be updated.");
-      }
-    } catch (error) {
-      setApplications(previous);
-      setNotice(error instanceof Error ? error.message : "The application could not be updated.");
-    }
+    setNotice("Application status updated on this device.");
   }
 
-  async function createJob(event: FormEvent<HTMLFormElement>) {
+  function createJob(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const payload = {
@@ -208,20 +166,17 @@ export default function Home() {
       tags: String(form.get("tags") || "").split(",").map((tag) => tag.trim()).filter(Boolean),
       minSalary: Number(form.get("minSalary")) || 0,
     };
-    try {
-      const response = await fetch("/api/jobs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not publish job.");
-      setJobs((current) => [data.job as Job, ...current]);
-      setShowPostForm(false);
-      setNotice("Your job is live and ready to receive applications.");
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not publish job.");
-    }
+    const job: Job = {
+      ...payload,
+      id: `job-${Date.now()}`,
+      initials: payload.company.slice(0, 1).toUpperCase(),
+      color: "#e9eaff",
+      posted: "Just now",
+      applicants: 0,
+    };
+    setJobs((current) => [job, ...current]);
+    setShowPostForm(false);
+    setNotice("Your job is live on this device and ready to receive applications.");
   }
 
   function choosePortal(next: Portal) {
